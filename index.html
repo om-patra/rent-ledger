@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rent Ledger</title>
+<meta name="theme-color" content="#fff3eb">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: calm, exact; a landlord's account book and a tenant's statement, both answering "what is owed and why"
+   IDEA: an atlas-plate rent book: one plate per tenant, a bill is a printed slip with every line of the breakup
+   PICTURE: the working app: large balance figure, tenant roll with chips, bill slips with meter maths
+   COLOUR and TYPE: deep sea ground, sky for money in, signal pink for dues and charges, white slips; Hanken Grotesk 300 large
+   LAYOUT: header, three-figure strip, tabs, list; detail and bill open as sheets; add buttons at thumb reach */
+:root{color-scheme:light;--bg:#fff3eb;--bg2:#ffe6d6;--card:#fffaf7;--line:rgba(10,37,64,.13);--ink:#0a2540;--mute:rgba(10,37,64,.64);--sky:#0a6e9c;--pink:#c8285e}
+
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;padding-bottom:100px}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1000px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:20px 0 6px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h1{font-size:20px;font-weight:600;margin:0}
+.role{font-size:13px;color:var(--mute)}
+.mon{display:flex;align-items:center;gap:4px}
+.mon b{font-weight:500;min-width:9em;text-align:center}
+.ib{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:20px}
+.ib:hover{background:var(--bg2)}
+.hero{padding:16px 0 22px;border-bottom:1px solid var(--line)}
+.hero small{color:var(--mute);font-size:14px}
+.big{font-weight:300;font-size:clamp(42px,10vw,80px);line-height:1.04;letter-spacing:-.02em;white-space:nowrap}
+.big.neg{color:var(--pink)}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px;border-top:1px solid var(--line)}
+.strip div{padding:10px 12px 2px 0}.strip div+div{padding-left:12px;border-left:1px solid var(--line)}
+.strip span{display:block;color:var(--mute);font-size:13px}
+.strip strong{font-weight:500;font-size:clamp(17px,4vw,25px);white-space:nowrap}
+.in{color:var(--sky)}.out{color:var(--pink)}
+.tabs{display:flex;gap:6px;margin:18px 0 4px;overflow-x:auto;padding-bottom:2px}
+.tabs button{flex:none;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
+.tabs button[aria-selected=true]{background:#0a2540;color:#fff;border-color:#0a2540}
+.row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.row .m{flex:1}.row .t{font-weight:600}.row .s{color:var(--mute);font-size:14px}
+.tap{cursor:pointer}.tap:hover .t{color:var(--sky)}
+.amt{white-space:nowrap;font-weight:500;text-align:right}
+.chip{font-size:13px;padding:3px 10px;border-radius:12px;white-space:nowrap;font-weight:600}
+.chip.paid{background:rgba(10,110,156,.12);color:var(--sky)}.chip.due{background:rgba(200,40,94,.12);color:var(--pink)}
+.chip.part{background:rgba(10,37,64,.09)}.chip.off{color:var(--mute);border:1px solid var(--line)}
+.sm{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
+.sm:hover{border-color:var(--sky)}.sm.w{background:#0a2540;color:#fff;border-color:#0a2540}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.empty{padding:30px 0;color:var(--mute);text-align:center}
+h2{font-size:15px;font-weight:600;margin:22px 0 4px;color:var(--mute)}
+.back{background:none;border:0;color:var(--sky);cursor:pointer;min-height:44px;padding:0;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0}
+.grid div{background:var(--card);padding:10px 12px}.grid span{display:block;font-size:13px;color:var(--mute)}.grid b{font-weight:500}
+.hike{background:var(--bg2);border-radius:12px;padding:12px 14px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hike b{font-size:20px;font-weight:500}
+/* bill slip */
+.slip{background:#fff;color:#0a2540;box-shadow:0 1px 0 rgba(10,37,64,.06),0 6px 18px rgba(120,60,20,.08);border-radius:14px;padding:18px 18px 14px;margin:6px 0}
+.slip h4{margin:0;font-size:20px;font-weight:600}.slip .sub{color:#4a6380;font-size:14px;margin-bottom:10px}
+.slip table{width:100%;border-collapse:collapse;font-size:15px}
+.slip td{padding:7px 0;border-bottom:1px solid #e3eaf2;vertical-align:top}
+.slip td:last-child{text-align:right;white-space:nowrap;padding-left:10px}
+.slip .calc{display:block;font-size:13px;color:#4a6380}
+.slip tr.tot td{font-weight:700;border-bottom:2px solid #0a2540}
+.slip tr.bal td{font-weight:700;font-size:18px;border:0;color:#c2185b}
+.slip tr.bal.ok td{color:#0b6e4f}
+.slip .muted td{color:#4a6380}
+.fab{position:fixed;left:0;right:0;bottom:0;padding:12px max(4vw,16px) calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);display:flex;gap:8px;justify-content:center}
+[hidden]{display:none!important}
+.fab button{flex:1;max-width:200px;min-height:50px;border-radius:25px;border:0;font-weight:700;cursor:pointer;color:#fff;box-shadow:0 4px 14px rgba(120,60,20,.18)}
+.fab .a{background:var(--sky)}.fab .b{background:var(--pink)}.fab .c{background:#0a2540}
+.ov{position:fixed;inset:0;background:rgba(10,37,64,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.ov.on{display:flex}
+.sheet{background:var(--card);width:100%;max-width:540px;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:93vh;overflow:auto}
+@media(min-width:700px){.ov{align-items:center}.sheet{border-radius:20px}}
+.sheet h3{margin:0 0 10px;font-size:22px;font-weight:500}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;min-height:46px;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff}
+input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--sky);outline-offset:1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px;margin:12px 0 0}
+legend{font-weight:600;padding:0 6px}
+.ex{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 44px;gap:8px;margin-top:8px}
+.ex button{border:1px solid var(--line);background:transparent;border-radius:10px;cursor:pointer;color:var(--pink);font-size:20px}
+.live{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg);display:flex;justify-content:space-between;font-weight:600}
+.live b{font-size:22px;font-weight:500}
+.acts{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.acts button{flex:1;min-height:48px;border-radius:24px;border:1px solid var(--line);background:transparent;font-weight:600;cursor:pointer}
+.acts .go{background:#0a2540;color:#fff;border-color:#0a2540}.acts .del{color:var(--pink);flex:0 0 auto;padding:0 18px}
+.ck{display:flex;gap:10px;align-items:center;margin-top:12px;color:var(--ink)}.ck input{width:22px;min-height:22px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.err{color:var(--pink);font-size:14px;min-height:1em;margin-top:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;max-width:92vw;text-align:center;background:#0a2540;color:#fff;padding:10px 16px;border-radius:24px;font-weight:600;display:none;gap:14px;align-items:center;z-index:10}
+.toast.on{display:flex}.toast button{border:0;background:none;color:#ffb3c8;font-weight:700;cursor:pointer;min-height:32px}
+.note{color:var(--mute);font-size:13px;margin:18px 0}
+code{background:var(--bg);padding:6px 10px;border-radius:8px;overflow-wrap:anywhere;display:inline-block}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.mcard{background:var(--bg2);border-radius:12px;padding:12px 14px}.mcard .v{font-size:26px;font-weight:300}
+@media(max-width:600px){.strip div{padding-right:6px}.strip div+div{padding-left:8px}.meter{grid-template-columns:minmax(0,1fr)}.mon b{min-width:7.5em}}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(24px);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="fab" id="fab" hidden>
+  <button class="c" id="addBill">+ Bill</button>
+  <button class="a" id="addPay">+ Payment</button>
+  <button class="b" id="addTen">+ Tenant</button>
+</div>
+<div class="ov" id="ov"><form class="sheet" id="form" novalidate></form></div>
+<div class="toast" id="toast"><span id="tmsg"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+{
+const MODES=['UPI','Fund transfer','Cash','Cheque'];
+const EXTRA=['Maintenance','Repair','Parking','Gas','Cleaning','Late fee'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=n=>Math.round((Number(n)||0)*100)/100;
+const rs=n=>(n<0?'−':'')+'₹'+Math.abs(r2(n)).toLocaleString('en-IN',{maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const ym=d=>String(d||'').slice(0,7);
+const mName=m=>{if(!m)return'';const[y,mo]=m.split('-');return new Date(+y,+mo-1,1).toLocaleString('en-IN',{month:'long',year:'numeric'})};
+const mShort=m=>{if(!m)return'';const[y,mo]=m.split('-');return new Date(+y,+mo-1,1).toLocaleString('en-IN',{month:'short',year:'numeric'})};
+const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'—';
+const shift=(m,k)=>{const[y,mo]=m.split('-').map(Number);const d=new Date(y,mo-1+k,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+const mdiff=(a,b)=>{const[y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
+const nid=p=>p+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const sumOf=(a,f)=>r2(a.reduce((s,x)=>s+(+f(x)||0),0));
+
+let items={},col=null,db=null,myUid=null,role='loading',portal=null,month=ym(today()),tab='tenants',detail=null,preview=null,lastDel=null,toastT=null,statusMsg='Connecting…';
+const LS='rentledger.v2';
+
+/* ---------- model ---------- */
+const all=k=>Object.entries(items).filter(([,v])=>v&&v.kind===k).map(([id,v])=>({id,...v}));
+const S=()=>({eRate:0,wRate:0,every:24,hike:0,...(items.settings||{})});
+const tenants=()=>all('tenant').sort((a,b)=>(a.active===false)-(b.active===false)||(a.unit||'').localeCompare(b.unit||'')||a.name.localeCompare(b.name));
+const raisesOf=tid=>tid?all('raise').filter(r=>r.tenantId===tid).sort((a,b)=>a.date.localeCompare(b.date)):[];
+function timeline(t,until){
+  const ev=[];if(!t.start)return ev;
+  const tid=t.id||Object.keys(items).find(k=>items[k]===t),every=+t.every||24,hk=+t.hike||0,man=raisesOf(tid);
+  let rent=+t.rent||0,anchor=ym(t.start),i=0,guard=0;
+  while(guard++<300){
+    const auto=hk>0?shift(anchor,every):null,m=man[i],mm=m?ym(m.date):null;let n=null;
+    if(mm&&(!auto||mm<=auto))n={month:mm,date:m.date,kind:'manual',id:m.id,note:m.note||'',to:m.type==='to'?r2(+m.amount):r2(rent+(+m.amount||0))};
+    else if(auto)n={month:auto,date:auto+'-01',kind:'auto',to:r2(rent+hk)};
+    if(!n||n.month>until)break;
+    n.from=rent;rent=n.to;anchor=n.month;if(n.kind==='manual')i++;ev.push(n);
+  }
+  return ev;
+}
+function rentFor(t,m){const e=timeline(t,m);return e.length?e[e.length-1].to:(+t.rent||0)}
+function nextHike(t){
+  const now=ym(today());let until=shift(now,(+t.every||24)+1);
+  raisesOf(t.id||Object.keys(items).find(k=>items[k]===t)).forEach(r=>{if(ym(r.date)>until)until=ym(r.date)});
+  const n=timeline(t,until).find(e=>e.month>now);
+  return n?{month:n.month,from:n.from,to:n.to,inc:r2(n.to-n.from),every:+t.every||24,kind:n.kind,hike:+t.hike||0}:null;
+}
+function lastReadings(tid,m,skip){
+  const t=items[tid]||{};
+  const bs=all('bill').filter(x=>x.tenantId===tid&&x.month<m&&x.id!==skip).sort((a,b)=>b.month.localeCompare(a.month));
+  const le=bs.find(x=>x.eMode!=='fixed'&&x.eCurr!==''&&x.eCurr!=null),lw=bs.find(x=>x.wMode!=='fixed'&&x.wCurr!==''&&x.wCurr!=null);
+  return {e:le?le.eCurr:(t.eStart??''),w:lw?lw.wCurr:(t.wStart??'')};
+}
+function calcBill(b){
+  const eF=b.eMode==='fixed',wF=b.wMode==='fixed';
+  const eU=eF?0:Math.max(0,r2((+b.eCurr||0)-(+b.ePrev||0))),wU=wF?0:Math.max(0,r2((+b.wCurr||0)-(+b.wPrev||0)));
+  const eAmt=eF?r2(+b.eFixed||0):r2(eU*(+b.eRate||0)),wAmt=wF?r2(+b.wFixed||0):r2(wU*(+b.wRate||0)),ex=sumOf(b.extras||[],x=>x.amount);
+  return {eU,wU,eAmt,wAmt,ex,total:r2((+b.rent||0)+eAmt+wAmt+ex)};
+}
+function compute(tid){
+  const t={id:tid,...items[tid]};
+  const pays=all('pay').filter(p=>p.tenantId===tid).sort((a,b)=>a.date.localeCompare(b.date));
+  const raw=all('bill').filter(b=>b.tenantId===tid).sort((a,b)=>a.month.localeCompare(b.month));
+  const ob=r2(+t.obAmt||0),obDue=t.obType==='due'?ob:0,obAdv=t.obType==='adv'?ob:0,obDate=t.obDate||t.start||today();
+  if(obAdv>0){pays.push({id:'__ob',date:obDate,amount:obAdv,mode:'Advance',note:'Paid before using this app'});pays.sort((a,b)=>a.date.localeCompare(b.date))}
+  let pool=sumOf(pays,p=>p.amount);const paidAll=pool;const obPaid=r2(Math.min(pool,obDue));pool=r2(pool-obPaid);
+  const bills=raw.map((b,i)=>{const c={...b,...calcBill(b)};c.paid=r2(Math.min(pool,c.total));pool=r2(pool-c.paid);c.bal=r2(c.total-c.paid);
+    c.status=c.bal<=0?'paid':c.paid>0?'part':'due';return c});
+  bills.forEach((b,i)=>{const nextDate=bills[i+1]?bills[i+1].date:'9999';
+    b.prev=r2(obDue+sumOf(bills.slice(0,i),x=>x.total)-sumOf(pays.filter(p=>p.date<b.date||(p.id==='__ob'&&p.date<=b.date)),p=>p.amount));
+    b.payable=r2(b.total+b.prev);
+    b.pays=pays.filter(p=>p.date>=b.date&&p.date<nextDate&&!(p.id==='__ob'&&p.date<=b.date)).map(p=>({date:p.date,amount:p.amount,mode:p.mode}));});
+  const billed=r2(obDue+sumOf(bills,b=>b.total));
+  const last=bills[bills.length-1];
+  return {id:tid,name:t.name,unit:t.unit||'',phone:t.phone||'',wa:t.wa||'',start:t.start||'',startRent:+t.rent||0,deposit:+t.deposit||0,
+    eStart:t.eStart??'',wStart:t.wStart??'',eMode:t.eMode||'meter',wMode:t.wMode||'meter',eFixed:+t.eFixed||0,wFixed:+t.wFixed||0,rentNow:rentFor(t,ym(today())),next:nextHike(t),history:timeline(t,ym(today())).map(e=>({month:e.month,from:e.from,to:e.to,kind:e.kind,note:e.note||''})),every:+t.every||24,hike:+t.hike||0,
+    eRate:S().eRate,wRate:S().wRate,bills,pays:pays.map(p=>({id:p.id,date:p.date,amount:p.amount,mode:p.mode,note:p.note||''})),
+    opening:ob>0&&t.obType?{type:t.obType,amount:ob,date:obDate,paid:obPaid}:null,billed,paid:paidAll,balance:r2(billed-paidAll),lastE:lastReadings(tid,'9999-99').e,lastW:lastReadings(tid,'9999-99').w,lastMonth:last?last.month:'',
+    updated:new Date().toISOString()};
+}
+
+/* ---------- shared bill views ---------- */
+const hasU=(mode,curr,amt)=>mode==='fixed'?amt>0:(curr!==''&&curr!=null);
+const uRow=(n,mode,p,cu,u,rate,amt)=>!hasU(mode,cu,amt)?'':mode==='fixed'?`<tr><td>${n}<span class="calc">Fixed monthly charge</span></td><td>${rs(amt)}</td></tr>`
+  :`<tr><td>${n}<span class="calc">${esc(p)} → ${esc(cu)} = ${esc(u)} units × ${rs(rate)}</span></td><td>${rs(amt)}</td></tr>`;
+const uTxt=(n,mode,p,cu,u,rate,amt)=>!hasU(mode,cu,amt)?null:mode==='fixed'?`${n} (fixed): ${rs(amt)}`:`${n}: ${p} → ${cu} = ${u} units × ${rs(rate)} = ${rs(amt)}`;
+function slip(c,b){
+  const eLine=uRow('Electricity',b.eMode,b.ePrev,b.eCurr,b.eU,b.eRate,b.eAmt),wLine=uRow('Water',b.wMode,b.wPrev,b.wCurr,b.wU,b.wRate,b.wAmt);
+  return `<div class="slip"><h4>${esc(mName(b.month))}</h4><div class="sub">${esc(c.name)}${c.unit?' · '+esc(c.unit):''} · billed ${esc(fd(b.date))}</div>
+  <table><tr><td>Rent</td><td>${rs(b.rent)}</td></tr>${eLine}${wLine}
+  ${(b.extras||[]).map(x=>`<tr><td>${esc(x.label||'Other')}</td><td>${rs(x.amount)}</td></tr>`).join('')}
+  <tr class="tot"><td>This month</td><td>${rs(b.total)}</td></tr>
+  <tr class="muted"><td>${b.prev<0?'Advance from earlier':'Previous balance'}</td><td>${rs(b.prev)}</td></tr>
+  <tr class="tot"><td>Total payable</td><td>${rs(b.payable)}</td></tr>
+  ${b.pays.map(p=>`<tr class="muted"><td>Paid ${esc(fd(p.date))} · ${esc(p.mode||'')}</td><td>−${rs(p.amount)}</td></tr>`).join('')}
+  <tr class="bal ${b.bal<=0?'ok':''}"><td>${b.bal<=0?'This bill is paid':'Balance on this bill'}</td><td>${rs(Math.max(0,b.bal))}</td></tr></table>
+  ${b.note?`<div class="sub" style="margin-top:8px">${esc(b.note)}</div>`:''}</div>`;
+}
+function billText(c,b){
+  const L=[`*Rent bill – ${mName(b.month)}*`,`${c.name}${c.unit?' · '+c.unit:''}`,`Bill date: ${fd(b.date)}`,'',`Rent: ${rs(b.rent)}`];
+  [uTxt('Electricity',b.eMode,b.ePrev,b.eCurr,b.eU,b.eRate,b.eAmt),uTxt('Water',b.wMode,b.wPrev,b.wCurr,b.wU,b.wRate,b.wAmt)].forEach(x=>x&&L.push(x));
+  (b.extras||[]).forEach(x=>L.push(`${x.label||'Other'}: ${rs(x.amount)}`));
+  L.push('------------------',`This month: ${rs(b.total)}`,`${b.prev<0?'Advance from earlier':'Previous balance'}: ${rs(b.prev)}`,`*Total payable: ${rs(b.payable)}*`);
+  b.pays.forEach(p=>L.push(`Paid ${fd(p.date)} (${p.mode}): ${rs(p.amount)}`));
+  L.push(`*Balance: ${rs(Math.max(0,b.bal))}*`,`Overall balance: ${rs(c.balance)}`);
+  if(c.next)L.push('',`Next rent increase: ${mName(c.next.month)} → ${rs(c.next.to)}/month`);
+  return L.join('\n');
+}
+const waNum=c=>{let p=String((c.wa||c.phone)||'').replace(/\D/g,'');if(p.length===11&&p[0]==='0')p=p.slice(1);if(p.length===10)p='91'+p;return p.length>=11&&p.length<=15?p:''};
+const waShow=n=>n?'+'+n.slice(0,n.length-10)+' '+n.slice(-10,-5)+' '+n.slice(-5):'';
+const waLink=(c,txt)=>'https://wa.me/'+waNum(c)+'?text='+encodeURIComponent(txt);
+function statement(c,owner){
+  const L=[...(c.opening&&c.opening.type==='due'?[{d:c.opening.date,k:'o',amt:c.opening.amount}]:[]),...c.bills.map(b=>({d:b.date,k:'b',b,amt:b.total})),...c.pays.map(p=>({d:p.date,k:'p',p,amt:-p.amount}))].sort((a,b)=>a.d.localeCompare(b.d)||('obp'.indexOf(a.k)-'obp'.indexOf(b.k)));
+  let run=0;L.forEach(x=>{run=r2(run+x.amt);x.run=run});
+  if(!L.length)return `<div class="empty">No bills or payments yet.</div>`;
+  return L.reverse().map(x=>x.k==='o'
+    ?`<div class="row ${owner?'tap':''}" ${owner?`data-editten="${esc(c.id)}"`:''}><div class="m"><div class="t">Opening balance</div><div class="s">${esc(fd(x.d))} · pending before using this app · balance after ${rs(x.run)}</div></div><span class="amt out">+${rs(x.amt)}</span></div>`
+    :x.k==='b'
+    ?`<div class="row tap" data-bill="${esc(x.b.id)}"><div class="m"><div class="t">Bill · ${esc(mName(x.b.month))}</div><div class="s">${esc(fd(x.d))} · balance after ${rs(x.run)}</div></div><span class="chip ${x.b.status}">${x.b.status==='paid'?'Paid':x.b.status==='part'?'Part paid':'Due'}</span><span class="amt out">+${rs(x.b.total)}</span></div>`
+    :`<div class="row ${owner?'tap':''}" ${owner?(x.p.id==='__ob'?`data-editten="${esc(c.id)}"`:`data-pay="${esc(x.p.id)}"`):''}><div class="m"><div class="t">Payment · ${esc(x.p.mode||'')}</div><div class="s">${esc(fd(x.d))}${x.p.note?' · '+esc(x.p.note):''} · balance after ${rs(x.run)}</div></div><span class="amt in">−${rs(x.p.amount)}</span></div>`).join('');
+}
+function hikeBox(c){
+  if(!c.next)return `<div class="hike"><span class="role">No upcoming rent increase.</span></div>`;
+  const why=c.next.kind==='manual'?'one-off increase':`automatic, every ${esc(c.next.every)} months`;
+  return `<div class="hike"><div><span class="role">Next rent increase</span><br><b>${esc(mName(c.next.month))}</b></div><div><span class="role">${rs(c.next.from)} → </span><b class="out">${rs(c.next.to)}</b><span class="role"> (${c.next.inc>=0?'+':''}${rs(c.next.inc)} · ${why})</span></div></div>`;
+}
+function historyRows(c,owner){
+  const rows=[...(c.history||[])].reverse();
+  if(!rows.length)return `<div class="empty" style="padding:14px 0">No rent changes yet · started at ${rs(c.startRent)}.</div>`;
+  return rows.map(e=>{const man=owner&&e.kind==='manual'?(raisesOf(c.id).find(r=>ym(r.date)===e.month)):null;
+    return `<div class="row ${man?'tap':''}" ${man?`data-raise="${esc(man.id)}"`:''}><div class="m"><div class="t">${esc(mName(e.month))}</div><div class="s">${e.kind==='manual'?'One-off increase':'Automatic increase'}${e.note?' · '+esc(e.note):''}</div></div><span class="amt">${rs(e.from)} → <span class="out">${rs(e.to)}</span></span></div>`}).join('');
+}
+
+/* ---------- tenant portal ---------- */
+let ptab='bills',meter={};
+try{meter=JSON.parse(localStorage.getItem('rentledger.meter')||'{}')||{}}catch(_){}
+function renderPortal(c,isPreview){
+  $('#fab').hidden=true;
+  const head=`<header><div><h1>${esc(c.name)}</h1><div class="role">${esc(c.unit)}${isPreview?' · preview of what your tenant sees':''}</div></div>${isPreview?'<button class="sm" id="endPrev">Close preview</button>':''}</header>`;
+  const hero=`<section class="hero"><small>${c.balance<0?'Advance paid':'Balance due'}</small><div class="big ${c.balance>0?'neg':''}">${rs(Math.abs(c.balance))}</div>
+  <div class="strip"><div><span>Current rent</span><strong>${rs(c.rentNow)}</strong></div><div><span>Next increase</span><strong>${c.next?esc(mShort(c.next.month)):'—'}</strong></div><div><span>New rent</span><strong class="out">${c.next?rs(c.next.to):'—'}</strong></div></div></section>`;
+  const tabs=`<nav class="tabs" role="tablist">${[['bills','Bills'],['hist','Transactions'],...(c.eMode==='fixed'&&c.wMode==='fixed'?[]:[['meter','Check my meter']]),['info','My details']].map(([k,l])=>`<button role="tab" data-pt="${k}" aria-selected="${ptab===k}">${l}</button>`).join('')}</nav>`;
+  let v='';
+  if(ptab==='bills')v=c.bills.length?[...c.bills].reverse().map(b=>slip(c,b)).join(''):`<div class="empty">No bills shared yet.</div>`;
+  else if(ptab==='hist')v=statement(c,false);
+  else if(ptab==='meter'){
+    const e=meter.e??'',w=meter.w??'';
+    const eu=e!==''&&c.lastE!==''?r2(e-c.lastE):null,wu=w!==''&&c.lastW!==''?r2(w-c.lastW):null;
+    const fx=(n,amt)=>`<div class="mcard"><label>${n}</label><div class="v">${rs(amt)}</div><div class="hint">Fixed amount every month — no meter reading needed.</div></div>`;
+    v=`<p class="hint" style="margin:14px 0">Type today’s readings from your meters to see units used since the last bill${c.lastMonth?' ('+esc(mName(c.lastMonth))+')':''} and the expected charge.</p>
+    <div class="meter">${c.eMode==='fixed'?fx('Electricity',c.eFixed):`<div class="mcard"><label for="m_e">Electricity meter now</label><input id="m_e" inputmode="decimal" value="${esc(e)}" placeholder="Last billed: ${esc(c.lastE)}">
+      <div class="hint">Last billed reading ${esc(c.lastE===''?'—':c.lastE)} · ${rs(c.eRate)}/unit</div><div class="v" id="m_eo">${eu==null?'—':eu<0?'Check reading':esc(eu)+' units · '+rs(eu*c.eRate)}</div></div>`}
+    ${c.wMode==='fixed'?fx('Water',c.wFixed):`<div class="mcard"><label for="m_w">Water meter now</label><input id="m_w" inputmode="decimal" value="${esc(w)}" placeholder="Last billed: ${esc(c.lastW)}">
+      <div class="hint">Last billed reading ${esc(c.lastW===''?'—':c.lastW)} · ${rs(c.wRate)}/unit</div><div class="v" id="m_wo">${wu==null?'—':wu<0?'Check reading':esc(wu)+' units · '+rs(wu*c.wRate)}</div></div>`}</div>`;
+  }else v=`<div class="grid"><div><span>Rent started</span><b>${esc(fd(c.start))}</b></div><div><span>Starting rent</span><b>${rs(c.startRent)}</b></div><div><span>Current rent</span><b>${rs(c.rentNow)}</b></div><div><span>Deposit</span><b>${rs(c.deposit)}</b></div><div><span>Opening balance</span><b>${c.opening?(c.opening.type==='due'?'<span class="out">'+rs(c.opening.amount)+' owed</span>':'<span class="in">'+rs(c.opening.amount)+' advance</span>')+' · '+esc(fd(c.opening.date)):'—'}</b></div>
+    <div><span>Electricity at move-in</span><b>${esc(c.eStart===''?'—':c.eStart)}</b></div><div><span>Water at move-in</span><b>${esc(c.wStart===''?'—':c.wStart)}</b></div><div><span>Total billed</span><b>${rs(c.billed)}</b></div><div><span>Total paid</span><b>${rs(c.paid)}</b></div></div>${hikeBox(c)}<h2>Rent history</h2>${historyRows(c,false)}`;
+  $('#app').innerHTML=head+hero+tabs+`<main>${v}</main><p class="note">${isPreview?'':'Shared by your owner · updated '+esc(fd(String(c.updated||'').slice(0,10)))}</p>`;
+}
+
+/* ---------- owner ---------- */
+function renderOwner(){
+  $('#fab').hidden=false;
+  const ts=tenants(),cs=ts.map(t=>compute(t.id));
+  if(detail&&items[detail])return renderDetail(compute(detail));
+  const billedM=sumOf(all('bill').filter(b=>b.month===month),b=>calcBill(b).total),paidM=sumOf(all('pay').filter(p=>ym(p.date)===month),p=>p.amount);
+  const out=sumOf(cs,c=>Math.max(0,c.balance));
+  let h=`<header><div><h1>Rent ledger</h1><div class="role">Owner view</div></div><div class="mon"><button class="ib" id="prev" aria-label="Previous month">‹</button><b>${esc(mName(month))}</b><button class="ib" id="next" aria-label="Next month">›</button></div></header>
+  <section class="hero"><small>Outstanding from all tenants</small><div class="big ${out>0?'neg':''}">${rs(out)}</div>
+  <div class="strip"><div><span>Billed in ${esc(mShort(month))}</span><strong>${rs(billedM)}</strong></div><div><span>Received in ${esc(mShort(month))}</span><strong class="in">${rs(paidM)}</strong></div><div><span>Tenants</span><strong>${ts.filter(t=>t.active!==false).length}</strong></div></div></section>
+  <nav class="tabs" role="tablist">${[['tenants','Tenants'],['bills','Bills'],['pays','Payments'],['rates','Unit rates'],['backup','Backup']].map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${tab===k}">${l}</button>`).join('')}</nav><main>`;
+  if(tab==='tenants'){
+    h+=cs.length?cs.map((c,i)=>`<div class="row tap" data-ten="${esc(c.id)}"><div class="m"><div class="t">${esc(c.name)}${ts[i].active===false?' <span class="chip off">Moved out</span>':''}</div><div class="s">${esc(c.unit||'—')} · rent ${rs(c.rentNow)}${c.next?' · +'+rs(c.next.inc)+' from '+esc(mShort(c.next.month)):''}</div></div><span class="amt ${c.balance>0?'out':'in'}">${c.balance>0?rs(c.balance)+' due':c.balance<0?rs(-c.balance)+' advance':'Settled'}</span></div>`).join('')
+      :`<div class="empty">No tenants yet. Tap <b>+ Tenant</b> to add one.<br>Set your electricity and water rates under <b>Unit rates</b> first.</div>`;
+  }else if(tab==='bills'){
+    const act=ts.filter(t=>t.active!==false&&(!t.start||ym(t.start)<=month));
+    h+=act.length?act.map(t=>{const c=compute(t.id),b=c.bills.find(x=>x.month===month);
+      return b?`<div class="row tap" data-bill="${esc(b.id)}"><div class="m"><div class="t">${esc(t.name)}</div><div class="s">${esc(t.unit||'')} · rent ${rs(b.rent)} · power ${rs(b.eAmt)}${b.eMode==='fixed'?' (fixed)':''} · water ${rs(b.wAmt)}${b.wMode==='fixed'?' (fixed)':''}${b.ex?' · other '+rs(b.ex):''}</div></div><span class="chip ${b.status}">${b.status==='paid'?'Paid':b.status==='part'?'Part paid':'Due'}</span><span class="amt">${rs(b.total)}</span>${waNum(c)?`<a class="sm" href="${esc(waLink(c,billText(c,b)))}" target="_blank" rel="noopener" aria-label="Send ${esc(t.name)}’s bill on WhatsApp">WhatsApp</a>`:''}</div>`
+      :`<div class="row"><div class="m"><div class="t">${esc(t.name)}</div><div class="s">${esc(t.unit||'')} · not billed for ${esc(mShort(month))}</div></div><button class="sm w" data-newbill="${esc(t.id)}">Create bill</button></div>`}).join('')
+      :`<div class="empty">No active tenants in ${esc(mName(month))}.</div>`;
+  }else if(tab==='pays'){
+    const ps=all('pay').filter(p=>ym(p.date)===month).sort((a,b)=>b.date.localeCompare(a.date));
+    h+=ps.length?ps.map(p=>`<div class="row tap" data-pay="${esc(p.id)}"><div class="m"><div class="t">${esc(items[p.tenantId]?.name||'Removed tenant')}</div><div class="s">${esc(fd(p.date))} · ${esc(p.mode)}${p.note?' · '+esc(p.note):''}</div></div><span class="amt in">${rs(p.amount)}</span></div>`).join('')
+      :`<div class="empty">No payments received in ${esc(mName(month))}.</div>`;
+  }else if(tab==='backup'){
+    const n=Object.keys(items).length;
+    h+=`<div style="max-width:560px"><p>All your records are stored only on this phone. If you uninstall the app or clear its data, they are gone. Make a backup every month and keep it somewhere safe (WhatsApp it to yourself, email, Google Drive).</p>
+    <div class="btns"><button class="sm w" id="bkDl">Save backup file</button><button class="sm" id="bkShare">Share backup</button><button class="sm" id="bkCopy">Copy backup text</button></div>
+    <p class="hint">${n} records · last backup ${esc(lastBk()||'never')}</p>
+    <h2>Restore</h2><p class="hint">Restoring replaces everything on this phone with the backup.</p>
+    <label for="bkFile">Choose a backup file</label><input type="file" id="bkFile" accept=".json,application/json,text/plain">
+    <label for="bkText">…or paste backup text</label><textarea id="bkText" rows="4" style="min-height:90px"></textarea>
+    <div class="err" id="bkErr"></div><div class="btns"><button class="sm" id="bkRestore">Restore from pasted text</button></div></div>`;
+  }else{
+    const s=S();
+    h+=`<form id="rates" style="max-width:520px"><div class="two"><div><label for="r_e">Electricity ₹ per unit</label><input id="r_e" inputmode="decimal" value="${esc(s.eRate)}"></div><div><label for="r_w">Water ₹ per unit</label><input id="r_w" inputmode="decimal" value="${esc(s.wRate)}"></div></div>
+    <h2>Defaults for new tenants</h2><div class="two"><div><label for="r_ev">Raise rent every (months)</label><input id="r_ev" inputmode="numeric" value="${esc(s.every)}"></div><div><label for="r_h">Raise by ₹</label><input id="r_h" inputmode="decimal" value="${esc(s.hike)}"></div></div>
+    <p class="hint">New bills use these rates; you can still change the rate on any single bill. Bills already made keep the rate they were made with.</p>
+    <div class="acts"><button class="go" type="submit">Save rates</button></div></form>`;
+  }
+  $('#app').innerHTML=h+`</main><p class="note">${esc(statusMsg)}</p>`;
+}
+function renderDetail(c){
+  const t=items[c.id];
+  $('#app').innerHTML=`<header><button class="back" id="back">‹ All tenants</button></header>
+  <section class="hero"><small>${esc(c.name)} · ${esc(c.unit||'')} · ${c.balance<0?'advance':'balance due'}</small><div class="big ${c.balance>0?'neg':''}">${rs(Math.abs(c.balance))}</div>
+  <div class="btns"><button class="sm w" data-newbill="${esc(c.id)}">New bill</button><button class="sm" data-newpay="${esc(c.id)}">Record payment</button><button class="sm" data-editten="${esc(c.id)}">Edit details</button><button class="sm" id="prevw">Preview tenant’s view</button></div></section>
+  ${hikeBox(c)}
+  <div class="btns" style="margin-top:0"><button class="sm" data-newraise="${esc(c.id)}">+ Increase rent</button></div>
+  <div class="grid"><div><span>Phone</span><b>${esc(c.phone||'—')}</b></div><div><span>WhatsApp</span><b>${waNum(c)?esc(waShow(waNum(c))):'<span class="out">Not set</span>'}</b></div><div><span>Rent started</span><b>${esc(fd(c.start))}</b></div><div><span>Starting rent</span><b>${rs(c.startRent)}</b></div><div><span>Current rent</span><b>${rs(c.rentNow)}</b></div>
+  <div><span>Electricity ${c.eMode==='fixed'?'(fixed)':'start → last'}</span><b>${c.eMode==='fixed'?rs(c.eFixed)+'/month':esc(c.eStart===''?'—':c.eStart)+' → '+esc(c.lastE===''?'—':c.lastE)}</b></div><div><span>Water ${c.wMode==='fixed'?'(fixed)':'start → last'}</span><b>${c.wMode==='fixed'?rs(c.wFixed)+'/month':esc(c.wStart===''?'—':c.wStart)+' → '+esc(c.lastW===''?'—':c.lastW)}</b></div><div><span>Deposit</span><b>${rs(c.deposit)}</b></div><div><span>Opening balance</span><b>${c.opening?(c.opening.type==='due'?'<span class="out">'+rs(c.opening.amount)+' owed</span>':'<span class="in">'+rs(c.opening.amount)+' advance</span>')+' · '+esc(fd(c.opening.date)):'—'}</b></div></div>
+  <h2>Rent increases</h2>${historyRows(c,true)}${raisesOf(c.id).filter(r=>ym(r.date)>ym(today())).map(r=>`<div class="row tap" data-raise="${esc(r.id)}"><div class="m"><div class="t">${esc(mName(ym(r.date)))} <span class="chip part">Upcoming</span></div><div class="s">One-off · ${r.type==='to'?'new rent '+rs(r.amount):'+'+rs(r.amount)}${r.note?' · '+esc(r.note):''}</div></div><span class="amt">Edit</span></div>`).join('')}
+  <h2>Statement</h2>${statement(c,true)}<p class="note">${esc(statusMsg)}</p>`;
+}
+function render(){
+  if(role==='loading'){$('#app').innerHTML=`<p class="empty">Opening your ledger…</p>`;return}
+  if(preview)return renderPortal(compute(preview),true);
+  if(role==='tenant'){
+    if(portal)return renderPortal(portal,false);
+    $('#fab').hidden=true;
+    $('#app').innerHTML=`<header><h1>Rent ledger</h1></header><section class="hero"><small>Tenant view</small><div class="big" style="font-size:clamp(32px,7vw,52px);white-space:normal">Waiting for your owner to link you</div>
+    <p>Send this tenant ID to your owner. Once they add it, your bills, payments and next rent increase will appear here.</p>
+    ${myUid?`<p><code id="uid">${esc(myUid)}</code></p><div class="btns"><button class="sm w" id="cpUid">Copy my tenant ID</button></div>`:`<p class="hint">Sign in to Claude to get your tenant ID.</p>`}</section><p class="note">${esc(statusMsg)}</p>`;
+    return;
+  }
+  renderOwner();
+}
+
+/* ---------- forms ---------- */
+const ov=$('#ov'),F=$('#form');let cur=null;
+const opt=(arr,sel)=>arr.map(v=>`<option${v===sel?' selected':''}>${esc(v)}</option>`).join('');
+const tOpts=sel=>tenants().filter(t=>t.active!==false||t.id===sel).map(t=>`<option value="${esc(t.id)}"${t.id===sel?' selected':''}>${esc(t.name)}${t.unit?' · '+esc(t.unit):''}</option>`).join('');
+const inp=(id,lab,v,extra='')=>`<div><label for="${id}">${lab}</label><input id="${id}" value="${esc(v)}" ${extra}></div>`;
+const actions=id=>`<div class="err" id="ferr"></div><div class="acts">${id?'<button type="button" class="del" id="fdel">Delete</button>':''}<button type="button" id="fcan">Cancel</button><button class="go" type="submit">Save</button></div>`;
+function show(h){F.innerHTML=h;ov.classList.add('on');setTimeout(()=>F.querySelector('input,select')?.focus({preventScroll:true}),60)}
+function close(){ov.classList.remove('on');cur=null}
+
+function openTenant(id){
+  const v=id?items[id]:{start:today(),every:S().every,hike:S().hike};cur={kind:'tenant',id};
+  show(`<h3>${id?'Edit tenant':'New tenant'}</h3>
+  ${inp('f_name','Name',v.name,'required autocomplete="off"')}
+  <div class="two">${inp('f_ph','Phone',v.phone,'type="tel" inputmode="tel" autocomplete="off"')}${inp('f_wa','WhatsApp number',v.wa,'type="tel" inputmode="tel" autocomplete="off" placeholder="Same as phone"')}</div>
+  <label class="ck"><input type="checkbox" id="f_same" ${!v.wa||v.wa===v.phone?'checked':''}> WhatsApp is the same as phone</label><p class="hint" id="waHint"></p>
+  ${inp('f_unit','Flat / property',v.unit,'placeholder="Flat 2B"')}
+  <div class="two">${inp('f_start','Rent start date',v.start,'type="date"')}${inp('f_rent','Starting rent ₹',v.rent,'inputmode="decimal"')}</div>
+  ${['e','w'].map(k=>{const n=k==='e'?'Electricity':'Water',md=v[k+'Mode']||'meter';return `<fieldset><legend>${n} bill</legend><label for="f_${k}m">Charge by</label><select id="f_${k}m"><option value="meter"${md==='meter'?' selected':''}>Meter reading × unit rate</option><option value="fixed"${md==='fixed'?' selected':''}>Fixed amount per month</option></select>
+  <div id="tm_${k}">${inp('f_'+k,'Start '+n.toLowerCase()+' meter reading',v[k+'Start'],'inputmode="decimal"')}</div><div id="tf_${k}">${inp('f_'+k+'f','Fixed '+n.toLowerCase()+' ₹ per month',v[k+'Fixed'],'inputmode="decimal"')}</div></fieldset>`}).join('')}
+  <fieldset><legend>Opening balance</legend><p class="hint" style="margin-top:6px">Anything pending or paid in advance before you started using this app.</p>
+  <label for="f_obt">Status</label><select id="f_obt"><option value=""${!v.obType?' selected':''}>Nothing pending</option><option value="due"${v.obType==='due'?' selected':''}>Tenant owes me (arrears)</option><option value="adv"${v.obType==='adv'?' selected':''}>Tenant paid in advance</option></select>
+  <div class="two" id="obF">${inp('f_oba','Amount ₹',v.obAmt,'inputmode="decimal"')}${inp('f_obd','As on date',v.obDate||v.start||today(),'type="date"')}</div></fieldset>
+  <fieldset><legend>Automatic rent increase</legend><div class="two">${inp('f_ev','Every (months)',v.every??24,'inputmode="numeric"')}${inp('f_hk','Increase by ₹',v.hike,'inputmode="decimal"')}</div><p class="hint" id="hkHint"></p></fieldset>
+  <div class="two">${inp('f_dep','Deposit ₹',v.deposit,'inputmode="decimal"')}</div>
+  ${id?`<label class="ck"><input type="checkbox" id="f_act" ${v.active===false?'checked':''}> Moved out</label>`:''}${actions(id)}`);
+  const hk=()=>{const t={id,start:val('f_start'),rent:num('f_rent'),every:num('f_ev'),hike:num('f_hk')};['e','w'].forEach(k=>{const f=val('f_'+k+'m')==='fixed';$('#tm_'+k).hidden=f;$('#tf_'+k).hidden=!f});
+    $('#obF').hidden=!val('f_obt');
+    const same=$('#f_same').checked;$('#f_wa').disabled=same;if(same)$('#f_wa').value=val('f_ph');
+    const wn=waNum({wa:val('f_wa'),phone:val('f_ph')});$('#waHint').textContent=val('f_wa')?(wn?'Bills will go to WhatsApp '+waShow(wn):'Check the WhatsApp number — 10-digit Indian mobile, or with country code.'):'';const n=nextHike(t);$('#hkHint').textContent=n?`Next: ${mName(n.month)}, ${rs(n.from)} → ${rs(n.to)}`:'Leave “Increase by” empty for no automatic increase. One-off increases can be added from the tenant’s page.'};
+  F.oninput=hk;F.onchange=hk;hk();
+}
+function openBill(id,tid,m){
+  const v=id?items[id]:{tenantId:tid||tenants().find(t=>t.active!==false)?.id,month:m||month};
+  if(!v.tenantId){toast('Add a tenant first');return}
+  cur={kind:'bill',id};
+  const fill=()=>{const t=items[v.tenantId]||{},lr=lastReadings(v.tenantId,v.month,id);
+    return id?v:{...v,date:today(),rent:rentFor(t,v.month),ePrev:lr.e,wPrev:lr.w,eRate:S().eRate,wRate:S().wRate,eMode:t.eMode||'meter',wMode:t.wMode||'meter',eFixed:t.eFixed||'',wFixed:t.wFixed||'',extras:[]}};
+  const b=fill();
+  show(`<h3>${id?'Edit bill':'New bill'}</h3>
+  <div class="two"><div><label for="f_ten">Tenant</label><select id="f_ten" ${id?'disabled':''}>${tOpts(b.tenantId)}</select></div>${inp('f_mon','Bill for month',b.month,'type="month"')}</div>
+  <div class="two">${inp('f_date','Bill date',b.date,'type="date"')}${inp('f_rent','Rent ₹',b.rent,'inputmode="decimal"')}</div>
+  <fieldset><legend>Electricity</legend><label for="f_em">Charge by</label><select id="f_em"><option value="meter"${b.eMode!=='fixed'?' selected':''}>Meter reading</option><option value="fixed"${b.eMode==='fixed'?' selected':''}>Fixed amount</option></select><div id="bm_e"><div class="three">${inp('f_ep','Previous',b.ePrev,'inputmode="decimal"')}${inp('f_ec','Current',b.eCurr,'inputmode="decimal"')}${inp('f_er','₹ / unit',b.eRate,'inputmode="decimal"')}</div></div><div id="bf_e">${inp('f_ef','Fixed amount ₹',b.eFixed,'inputmode="decimal"')}</div><p class="hint" id="eH"></p></fieldset>
+  <fieldset><legend>Water</legend><label for="f_wm">Charge by</label><select id="f_wm"><option value="meter"${b.wMode!=='fixed'?' selected':''}>Meter reading</option><option value="fixed"${b.wMode==='fixed'?' selected':''}>Fixed amount</option></select><div id="bm_w"><div class="three">${inp('f_wp','Previous',b.wPrev,'inputmode="decimal"')}${inp('f_wc','Current',b.wCurr,'inputmode="decimal"')}${inp('f_wr','₹ / unit',b.wRate,'inputmode="decimal"')}</div></div><div id="bf_w">${inp('f_wf','Fixed amount ₹',b.wFixed,'inputmode="decimal"')}</div><p class="hint" id="wH"></p></fieldset>
+  <fieldset><legend>Other charges</legend><div id="exs"></div><datalist id="exl">${opt(EXTRA)}</datalist><button type="button" class="sm" id="addEx" style="margin-top:10px">+ Add charge</button></fieldset>
+  ${inp('f_note','Note on bill',b.note,'placeholder="Optional"')}
+  <div class="live"><span>Bill total</span><b id="liveT">₹0</b></div>${actions(id)}`);
+  const exRow=(x={})=>{const d=document.createElement('div');d.className='ex';d.innerHTML=`<input list="exl" placeholder="Maintenance" value="${esc(x.label)}" aria-label="Charge name"><input inputmode="decimal" placeholder="₹" value="${esc(x.amount)}" aria-label="Amount"><button type="button" aria-label="Remove">×</button>`;$('#exs').append(d)};
+  (b.extras||[]).forEach(exRow);
+  $('#addEx').onclick=()=>{exRow();live()};
+  $('#exs').onclick=e=>{if(e.target.tagName==='BUTTON'){e.target.parentNode.remove();live()}};
+  const live=()=>{const x=readBill();const c=calcBill(x);
+    ['e','w'].forEach(k=>{const f=x[k+'Mode']==='fixed';$('#bm_'+k).hidden=f;$('#bf_'+k).hidden=!f});
+    $('#eH').textContent=x.eMode==='fixed'?(c.eAmt?'Fixed: '+rs(c.eAmt):'Leave empty to skip electricity.'):x.eCurr===''?'Leave current empty to skip electricity.':`${c.eU} units = ${rs(c.eAmt)}`;
+    $('#wH').textContent=x.wMode==='fixed'?(c.wAmt?'Fixed: '+rs(c.wAmt):'Leave empty to skip water.'):x.wCurr===''?'Leave current empty to skip water.':`${c.wU} units = ${rs(c.wAmt)}`;
+    $('#liveT').textContent=rs(c.total)};
+  F.oninput=e=>{
+    if(!id&&(e.target.id==='f_ten'||e.target.id==='f_mon')){v.tenantId=val('f_ten');v.month=val('f_mon')||month;const t=items[v.tenantId]||{},lr=lastReadings(v.tenantId,v.month);
+      $('#f_rent').value=rentFor(t,v.month);$('#f_ep').value=lr.e;$('#f_wp').value=lr.w;
+      if(e.target.id==='f_ten')['e','w'].forEach(k=>{$('#f_'+k+'m').value=t[k+'Mode']||'meter';$('#f_'+k+'f').value=t[k+'Fixed']||''})}
+    live()};
+  F.onchange=F.oninput;live();
+}
+function openRaise(id,tid){
+  const v=id?items[id]:{tenantId:tid,date:today(),type:'by'};const t={id:v.tenantId,...items[v.tenantId]};if(!items[v.tenantId])return;
+  cur={kind:'raise',id,tid:v.tenantId};
+  show(`<h3>${id?'Edit rent increase':'Increase rent'}</h3><p class="hint">${esc(t.name)} · current rent ${rs(rentFor(t,ym(today())))}</p>
+  ${inp('f_rdate','Increase from (date)',v.date,'type="date"')}
+  <div class="two"><div><label for="f_rtype">Amount is</label><select id="f_rtype"><option value="by"${v.type!=='to'?' selected':''}>Increase by ₹</option><option value="to"${v.type==='to'?' selected':''}>New monthly rent ₹</option></select></div>${inp('f_ramt','Amount ₹',v.amount,'inputmode="decimal"')}</div>
+  ${inp('f_rnote','Note',v.note,'placeholder="Optional, e.g. agreement renewal"')}
+  <div class="live"><span id="rPrevL">New rent</span><b id="rPrev">—</b></div>
+  <p class="hint">Applies to bills for that month onwards. ${+t.hike?'The automatic increase restarts its count from this date.':''}</p>${actions(id)}`);
+  const pv=()=>{const d=val('f_rdate'),a=num('f_ramt');if(!d||!(a>0)){$('#rPrev').textContent='—';return}
+    const from=rentFor(t,shift(ym(d),-1)),to=val('f_rtype')==='to'?a:r2(from+a);
+    $('#rPrevL').textContent='From '+mShort(ym(d));$('#rPrev').textContent=rs(from)+' → '+rs(to)};
+  F.oninput=pv;F.onchange=pv;pv();
+}
+function readBill(){
+  const extras=[...document.querySelectorAll('#exs .ex')].map(r=>{const[a,b]=r.querySelectorAll('input');return{label:a.value.trim(),amount:parseNum(b.value)}}).filter(x=>x.amount>0||x.label);
+  return {kind:'bill',tenantId:val('f_ten'),month:val('f_mon'),date:val('f_date')||today(),rent:num('f_rent')||0,
+    ePrev:rawNum('f_ep'),eCurr:rawNum('f_ec'),eRate:num('f_er')||0,wPrev:rawNum('f_wp'),wCurr:rawNum('f_wc'),wRate:num('f_wr')||0,eMode:val('f_em'),wMode:val('f_wm'),eFixed:num('f_ef')||0,wFixed:num('f_wf')||0,extras:extras.map(x=>({label:x.label||'Other',amount:x.amount||0})),note:val('f_note')};
+}
+function openPay(id,tid){
+  const v=id?items[id]:{tenantId:tid||tenants().find(t=>t.active!==false)?.id,date:today(),mode:'UPI'};
+  if(!v.tenantId){toast('Add a tenant first');return}
+  cur={kind:'pay',id};
+  const bal=t=>Math.max(0,compute(t).balance);
+  show(`<h3>${id?'Edit payment':'Record payment'}</h3>
+  <label for="f_ten">Tenant</label><select id="f_ten">${tOpts(v.tenantId)}</select><p class="hint" id="pbal"></p>
+  <div class="two">${inp('f_amt','Amount paid ₹',id?v.amount:(bal(v.tenantId)||''),'inputmode="decimal"')}${inp('f_date','Paid on',v.date,'type="date"')}</div>
+  <label for="f_mode">Paid via</label><select id="f_mode">${opt(MODES,v.mode)}</select>
+  ${inp('f_note','Reference / note',v.note,'placeholder="UTR or UPI ref"')}${actions(id)}`);
+  const ph=()=>{const c=compute(val('f_ten'));$('#pbal').textContent=`Current balance: ${rs(c.balance)}`};ph();
+  F.oninput=e=>{if(e.target.id==='f_ten'&&!id){$('#f_amt').value=bal(val('f_ten'))||''}ph()};F.onchange=F.oninput;
+}
+function openBillView(bid){
+  const raw=items[bid];if(!raw)return;const c=compute(raw.tenantId),b=c.bills.find(x=>x.id===bid);cur={kind:'view',id:bid};
+  const txt=billText(c,b);
+  F.oninput=null;F.onchange=null;
+  show(`${slip(c,b)}<div class="btns">${waNum(c)?`<a class="sm w" href="${esc(waLink(c,txt))}" target="_blank" rel="noopener">Send to ${esc(c.name.split(' ')[0])} on WhatsApp</a>`:`<button type="button" class="sm w" data-editten="${esc(raw.tenantId)}">Add WhatsApp number</button>`}<button type="button" class="sm" id="cpBill">Copy bill text</button><button type="button" class="sm" id="edBill">Edit</button><button type="button" class="sm" id="pyBill">Record payment</button></div>
+  <div class="acts"><button type="button" id="fcan">Close</button></div>`);
+  $('#cpBill').onclick=async e=>{try{await navigator.clipboard.writeText(txt);e.target.textContent='Copied'}catch(_){e.target.textContent='Copy blocked'}};
+  $('#edBill').onclick=()=>openBill(bid);
+  $('#pyBill').onclick=()=>openPay(null,raw.tenantId);
+}
+const val=id=>{const e=$('#'+id);return e?e.value.trim():''};
+const parseNum=s=>{const n=parseFloat(String(s).replace(/[,₹\s]/g,''));return isFinite(n)?n:NaN};
+const num=id=>parseNum(val(id));
+const rawNum=id=>{const n=num(id);return isFinite(n)?n:''};
+
+F.addEventListener('submit',async e=>{
+  e.preventDefault();if(!cur||cur.kind==='view')return;
+  const err=m=>{$('#ferr').textContent=m};let o,id=cur.id;
+  if(cur.kind==='tenant'){
+    if(!val('f_name'))return err('Enter the tenant’s name.');
+    if(!(num('f_rent')>=0))return err('Enter the starting rent.');
+    if(!val('f_start'))return err('Enter the rent start date.');
+    if(val('f_wa')&&!waNum({wa:val('f_wa')}))return err('Check the WhatsApp number — 10-digit mobile, or with country code.');
+    if(val('f_obt')&&!(num('f_oba')>0))return err('Enter the opening balance amount, or choose “Nothing pending”.');
+    const u='';
+    o={kind:'tenant',name:val('f_name'),phone:val('f_ph'),wa:$('#f_same').checked?val('f_ph'):val('f_wa'),unit:val('f_unit'),start:val('f_start'),rent:num('f_rent'),eStart:rawNum('f_e'),wStart:rawNum('f_w'),eMode:val('f_em'),wMode:val('f_wm'),eFixed:num('f_ef')||0,wFixed:num('f_wf')||0,
+      every:Math.max(1,parseInt(val('f_ev'))||24),hike:num('f_hk')||0,deposit:num('f_dep')||0,obType:val('f_obt'),obAmt:val('f_obt')?(num('f_oba')||0):0,obDate:val('f_obt')?val('f_obd'):'',portalUid:u,active:!($('#f_act')?.checked)};
+    const old=id&&items[id]?.portalUid;id=id||nid('t');close();await save(id,o);
+    if(old&&old!==u)await unpublish(old);await sync(id);toast('Tenant saved');return;
+  }
+  if(cur.kind==='raise'){
+    if(!val('f_rdate'))return err('Pick the date the new rent starts.');
+    if(!(num('f_ramt')>0))return err('Enter the amount.');
+    o={kind:'raise',tenantId:id?items[id].tenantId:items[cur.tid]?cur.tid:'',date:val('f_rdate'),type:val('f_rtype'),amount:num('f_ramt'),note:val('f_rnote')};
+    id=id||nid('r');
+  }else if(cur.kind==='bill'){
+    o=readBill();if(id)o.tenantId=items[id].tenantId;
+    if(!o.month)return err('Pick the month for this bill.');
+    if(!id&&all('bill').some(b=>b.tenantId===o.tenantId&&b.month===o.month))return err('A bill for this tenant and month already exists — edit that one instead.');
+    if(o.eMode!=='fixed'&&o.eCurr!==''&&o.eCurr<(+o.ePrev||0))return err('Electricity current reading is lower than previous.');
+    if(o.wMode!=='fixed'&&o.wCurr!==''&&o.wCurr<(+o.wPrev||0))return err('Water current reading is lower than previous.');
+    id=id||nid('b');
+  }else{
+    if(!(num('f_amt')>0))return err('Enter the amount paid.');
+    o={kind:'pay',tenantId:val('f_ten'),amount:num('f_amt'),date:val('f_date')||today(),mode:val('f_mode'),note:val('f_note')};id=id||nid('p');
+  }
+  const prevT=cur.id&&items[cur.id]?.tenantId;close();await save(id,o);await sync(o.tenantId);if(prevT&&prevT!==o.tenantId)await sync(prevT);
+  if(o.kind==='raise'){const after=all('bill').filter(b=>b.tenantId===o.tenantId&&b.month>=ym(o.date));
+    toast(after.length?'Saved · '+after.length+' existing bill(s) keep old rent — edit them if needed':'Rent increase saved');return}
+  toast('Saved');if(o.kind==='bill')openBillView(id);
+});
+F.addEventListener('click',async e=>{
+  if(e.target.id==='fcan')close();
+  const et=e.target.closest('[data-editten]');if(et){openTenant(et.dataset.editten);return}
+  if(e.target.id==='fdel'&&cur){const id=cur.id,v=items[id];lastDel={id,v};close();
+    if(v.kind==='tenant'&&v.portalUid)await unpublish(v.portalUid);
+    await remove(id);if(v.tenantId)await sync(v.tenantId);if(v.kind==='tenant'&&detail===id)detail=null;render();toast('Deleted',true)}
+});
+ov.addEventListener('click',e=>{if(e.target===ov)close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+$('#app').addEventListener('click',async e=>{
+  if(e.target.closest('a'))return;
+  const g=(a)=>e.target.closest('['+a+']')?.getAttribute(a);
+  let x;
+  if(x=g('data-t')){tab=x;render()}
+  else if(x=g('data-pt')){ptab=x;render()}
+  else if(x=g('data-ten')){detail=x;render();scrollTo(0,0)}
+  else if(x=g('data-bill')){if(role==='tenant'||preview)return;openBillView(x)}
+  else if(x=g('data-pay')){if(items[x])openPay(x)}
+  else if(x=g('data-newbill'))openBill(null,x,month);
+  else if(x=g('data-newpay'))openPay(null,x);
+  else if(x=g('data-editten'))openTenant(x);
+  else if(x=g('data-newraise'))openRaise(null,x);
+  else if(x=g('data-raise'))openRaise(x);
+  else if(e.target.id==='back'){detail=null;render()}
+  else if(e.target.id==='prev'){month=shift(month,-1);render()}
+  else if(e.target.id==='next'){month=shift(month,1);render()}
+  else if(e.target.id==='prevw'){preview=detail;ptab='bills';render();scrollTo(0,0)}
+  else if(e.target.id==='endPrev'){preview=null;render()}
+  else if(e.target.id==='cpUid'){try{await navigator.clipboard.writeText(myUid);e.target.textContent='Copied'}catch(_){e.target.textContent='Select and copy the ID above'}}
+});
+$('#app').addEventListener('input',e=>{
+  if(e.target.id==='m_e'||e.target.id==='m_w'){const k=e.target.id==='m_e'?'e':'w';const n=parseNum(e.target.value);meter[k]=isFinite(n)?n:'';
+    try{localStorage.setItem('rentledger.meter',JSON.stringify(meter))}catch(_){}
+    const c=preview?compute(preview):portal;if(!c)return;const last=k==='e'?c.lastE:c.lastW,rate=k==='e'?c.eRate:c.wRate,u=meter[k]===''||last===''?null:r2(meter[k]-last);
+    $('#m_'+k+'o').textContent=u==null?'—':u<0?'Check reading':u+' units · '+rs(u*rate)}
+});
+$('#app').addEventListener('submit',async e=>{
+  if(e.target.id!=='rates')return;e.preventDefault();
+  const o={kind:'settings',eRate:num('r_e')||0,wRate:num('r_w')||0,every:Math.max(1,parseInt(val('r_ev'))||24),hike:num('r_h')||0};
+  await save('settings',o);for(const t of tenants())await sync(t.id);toast('Rates saved');
+});
+$('#addBill').onclick=()=>openBill(null,detail,month);
+$('#addPay').onclick=()=>openPay(null,detail);
+$('#addTen').onclick=()=>openTenant();
+$('#undo').onclick=async()=>{if(lastDel&&lastDel.v){const d=lastDel;lastDel=null;await save(d.id,d.v);await sync(d.v.tenantId||d.id);toast('Restored')}};
+function toast(m,undo){$('#tmsg').textContent=m;$('#undo').style.display=undo?'':'none';$('#toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').classList.remove('on'),undo?6000:m.length>40?5000:2200)}
+
+/* ---------- storage ---------- */
+function local(){try{localStorage.setItem(LS,JSON.stringify(items))}catch(_){}}
+async function save(id,o){items[id]=o;render();
+  if(col){try{await col.doc(id).set(o)}catch(e){toast(e&&e.code==='quota_exceeded'?'Storage full':'Could not save — check connection')}}else local()}
+async function remove(id){delete items[id];render();
+  if(col){try{await col.doc(id).delete()}catch(_){toast('Could not delete')}}else local()}
+let chain=Promise.resolve();
+function sync(tid){const t=items[tid];if(!db||!t||t.kind!=='tenant'||!t.portalUid)return chain;
+  const snap=JSON.parse(JSON.stringify(compute(tid)));
+  chain=chain.then(()=>db.doc('portal/'+t.portalUid).set(snap)).catch(()=>toast('Couldn’t update tenant’s app'));return chain}
+function unpublish(uid){if(!db||!uid)return chain;chain=chain.then(()=>db.doc('portal/'+uid).delete()).catch(()=>{});return chain}
+
+function fallback(msg){role='owner';try{items=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(_){items={}}statusMsg=msg;render()}
+fallback('Saved on this phone only · make a backup under Backup.');
+const lastBk=()=>{try{return localStorage.getItem('rentledger.lastbk')}catch(_){return null}};
+const markBk=()=>{try{localStorage.setItem('rentledger.lastbk',fd(today()))}catch(_){}};
+const bkData=()=>JSON.stringify({app:'rent-ledger',version:2,saved:new Date().toISOString(),items},null,1);
+const bkName=()=>'rent-ledger-backup-'+today()+'.json';
+function restore(txt){
+  let d;try{d=JSON.parse(txt)}catch(_){return 'That isn’t a valid backup.'}
+  const it=d&&d.app==='rent-ledger'&&d.items&&typeof d.items==='object'?d.items:null;
+  if(!it)return 'That isn’t a Rent Ledger backup.';
+  items=it;local();detail=null;tab='tenants';render();toast('Backup restored · '+Object.keys(it).length+' records');return '';
+}
+$('#app').addEventListener('click',async e=>{
+  const id=e.target.id;
+  if(id==='bkDl'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bkData()],{type:'application/json'}));a.download=bkName();document.body.append(a);a.click();a.remove();markBk();toast('Backup saved to Downloads')}
+  else if(id==='bkShare'){const f=new File([bkData()],bkName(),{type:'application/json'});
+    try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Rent Ledger backup'});else await navigator.share({title:'Rent Ledger backup',text:bkData()});markBk()}catch(_){toast('Sharing not available — use Copy instead')}}
+  else if(id==='bkCopy'){try{await navigator.clipboard.writeText(bkData());markBk();e.target.textContent='Copied'}catch(_){$('#bkText').value=bkData();toast('Copy blocked — text placed in the box below')}}
+  else if(id==='bkRestore'){$('#bkErr').textContent=restore($('#bkText').value.trim())}
+});
+$('#app').addEventListener('change',e=>{
+  if(e.target.id!=='bkFile'||!e.target.files[0])return;
+  const r=new FileReader();r.onload=()=>{$('#bkErr').textContent=restore(String(r.result))};r.readAsText(e.target.files[0]);
+});
+}
+</script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
+</body>
+</html>
